@@ -1,0 +1,10 @@
+{
+  "name": "my-app-backend",
+  "version": "1.0.0",
+  "description": "API Gateway and microservices manager",
+  "scripts": {
+    "start:gateway": "cd gateway && npm start",
+    "start:user": "cd services/user-service && npm start",
+    "start": "npm run start:gateway & npm run start:user"
+  }
+}
