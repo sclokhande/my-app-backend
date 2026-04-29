@@ -18,11 +18,24 @@ module.exports = (sequelize) => {
     status: {
       type: DataTypes.STRING,
       defaultValue: 'pending'
+    },
+    created_by: { type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 2
+    },
+    updated_by: { type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 2
+    },
+    is_deleted: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false
     }
   }, {
     tableName: 'invitations',
     timestamps: true,
-    createdAt: 'created_at',
-    updatedAt: false
+    createdAt: 'created_on',
+    updatedAt: 'update_on'
   });
 };

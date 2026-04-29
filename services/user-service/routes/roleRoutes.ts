@@ -22,8 +22,8 @@ import { verifyToken, verifyPermission } from '../middleware/auth';
  *       200:
  *         description: List of permissions retrieved
  */
-router.get('/permissions', verifyToken, roleController.getPermissions);
-router.post('/permissions', verifyToken, roleController.createPermission);
+router.get('/permissions', verifyToken, verifyPermission(['view_permission', 'create_role', 'update_role']), roleController.getPermissions);
+router.post('/permissions', verifyToken, verifyPermission(['create_permission']), roleController.createPermission);
 
 /**
  * @openapi
@@ -43,10 +43,10 @@ router.post('/permissions', verifyToken, roleController.createPermission);
  *       200:
  *         description: Roles retrieved successfully
  */
-router.get('/', verifyToken, roleController.getRoles);
-router.get('/all', verifyToken, roleController.getRoles); // Extra redundancy for UI aggregate views
-router.post('/', verifyToken, verifyPermission('create_user'), roleController.createRole);
-router.put('/:id', verifyToken, verifyPermission('update_user'), roleController.updateRole);
-router.delete('/:id', verifyToken, verifyPermission('delete_user'), roleController.deleteRole);
+router.get('/', verifyToken, verifyPermission(['view_role', 'update_user', 'update_org_user', 'create_user', 'create_org_user']), roleController.getRoles);
+router.get('/all', verifyToken, verifyPermission(['view_role']), roleController.getRoles); // Extra redundancy for UI aggregate views
+router.post('/', verifyToken, verifyPermission(['create_role']), roleController.createRole);
+router.put('/:id', verifyToken, verifyPermission(['update_role']), roleController.updateRole);
+router.delete('/:id', verifyToken, verifyPermission(['delete_role']), roleController.deleteRole);
 
 export default router;

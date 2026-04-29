@@ -37,7 +37,7 @@ router.get('/me', verifyToken, userController.getMe);
  *       200:
  *         description: Global user cluster retrieved
  */
-router.get('/all', verifyToken, verifyPermission(['view_user', 'update_user', 'delete_user']), userController.getAllUsersGlobal);
+router.get('/all', verifyToken, verifyPermission(['view_user']), userController.getAllUsersGlobal);
 
 /**
  * @openapi
@@ -56,7 +56,7 @@ router.get('/all', verifyToken, verifyPermission(['view_user', 'update_user', 'd
  *       200:
  *         description: Tenant users list
  */
-router.get('/', verifyToken, verifyPermission(['view_user', 'update_user', 'delete_user']), tenantResolver, userController.getUsers);
+router.get('/', verifyToken, verifyPermission(['view_user', 'view_org_user', 'update_user', 'update_org_user', 'delete_user', 'delete_org_user']), tenantResolver, userController.getUsers);
 
 /**
  * @openapi
@@ -141,6 +141,25 @@ router.put('/:id/status', verifyToken, verifyPermission('active_user'), tenantRe
  *       200:
  *         description: Profile updated
  */
-router.put('/:id', verifyToken, verifyPermission('update_user'), tenantResolver, userController.updateUser);
+router.put('/:id', verifyToken, verifyPermission(['update_user', 'update_org_user']), tenantResolver, userController.updateUser);
+
+/**
+ * @openapi
+ * /users/{id}:
+ *   delete:
+ *     summary: Delete a tenant user
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema: { type: integer }
+ *     responses:
+ *       200:
+ *         description: User deleted
+ */
+router.delete('/:id', verifyToken, verifyPermission(['delete_user', 'delete_org_user']), tenantResolver, userController.deleteUser);
 
 export default router;

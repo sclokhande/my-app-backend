@@ -23,12 +23,25 @@ const PasswordReset = sequelize.define('PasswordReset', {
   used: {
     type: DataTypes.BOOLEAN,
     defaultValue: false
+  },
+  created_by: { type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 2
+  },
+  updated_by: { type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 2
+  },
+  is_deleted: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
   }
 }, {
   tableName: 'password_resets',
   timestamps: true,
-  createdAt: 'created_at',
-  updatedAt: false
+  createdAt: 'created_on',
+  updatedAt: 'update_on'
 });
 
 module.exports = PasswordReset;

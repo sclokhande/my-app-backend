@@ -23,12 +23,25 @@ const Organization = sequelize.define('Organization', {
   address: {
     type: DataTypes.TEXT,
     allowNull: true,
+  },
+  created_by: { type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 2
+  },
+  updated_by: { type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 2
+  },
+  is_deleted: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
   }
 }, {
   tableName: 'organizations',
   timestamps: true,
-  createdAt: 'created_at',
-  updatedAt: false
+  createdAt: 'created_on',
+  updatedAt: 'update_on'
 });
 
 module.exports = Organization;

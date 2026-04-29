@@ -3,14 +3,31 @@ const { Role, Permission } = require('../models');
 
 export const getPermissions = async (req: any, res: any) => {
   try {
-    const whereClause: any = {};
+    const whereClause: any = { is_deleted: false };
     // Hide master organization-level permissions from standard tenant admins
     if (req.role !== 'superadmin') {
       whereClause.name = { [Op.notIn]: ['create_orgs', 'update_org', 'delete_orgs', 'view_orgs'] };
     }
     
     const list = await Permission.findAll({ where: whereClause });
-    res.json(list);
+    
+    const { GlobalUser } = require('../models');
+    const allMasterUsers = await GlobalUser.findAll({ attributes: ['id', 'username'] });
+    const userMap = allMasterUsers.reduce((acc: any, u: any) => {
+      acc[u.id] = u.username;
+      return acc;
+    }, {});
+
+    const formatted = list.map((p: any) => {
+      const pJson = p.toJSON();
+      return {
+        ...pJson,
+        created_by_name: userMap[pJson.created_by] || 'System',
+        updated_by_name: userMap[pJson.updated_by] || 'System'
+      };
+    });
+
+    res.json(formatted);
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
 
@@ -18,10 +35,14 @@ export const createPermission = async (req: any, res: any) => {
   const { name } = req.body;
   if (!name) return res.status(400).json({ error: 'Permission namespace required' });
   try {
-    const exist = await Permission.findOne({ where: { name } });
+    const exist = await Permission.findOne({ where: { name, is_deleted: false } });
     if (exist) return res.status(400).json({ error: 'Permission mathematically exists.' });
     
-    const newPerm = await Permission.create({ name });
+    const newPerm = await Permission.create({ 
+      name,
+      created_by: req.userId,
+      updated_by: req.userId
+    });
     res.status(201).json({ message: 'Global abstract permission generated securely.', permission: newPerm });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
@@ -32,6 +53,7 @@ export const getRoles = async (req: any, res: any) => {
 
   try {
     const whereClause: any = {
+      is_deleted: false,
       [Op.or]: [
         { org_id: null }, // Global standard roles
         { org_id: targetOrg } // Custom organization scopes
@@ -48,7 +70,23 @@ export const getRoles = async (req: any, res: any) => {
       where: whereClause,
       include: [Permission]
     });
-    res.json(roles);
+    const { GlobalUser } = require('../models');
+    const allMasterUsers = await GlobalUser.findAll({ attributes: ['id', 'username'] });
+    const userMap = allMasterUsers.reduce((acc: any, u: any) => {
+      acc[u.id] = u.username;
+      return acc;
+    }, {});
+
+    const formatted = roles.map((r: any) => {
+      const roleJson = r.toJSON();
+      return {
+        ...roleJson,
+        created_by_name: userMap[roleJson.created_by] || 'System',
+        updated_by_name: userMap[roleJson.updated_by] || 'System'
+      };
+    });
+
+    res.json(formatted);
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
 
@@ -60,13 +98,18 @@ export const createRole = async (req: any, res: any) => {
   if (!name) return res.status(400).json({ error: 'Role name string definition required' });
 
   try {
-    const exist = await Role.findOne({ where: { name, org_id: targetOrg } });
+    const exist = await Role.findOne({ where: { name, org_id: targetOrg, is_deleted: false } });
     if (exist) return res.status(400).json({ error: 'Role namespace intrinsically occupied in this Organization.' });
 
-    const sysGlobal = await Role.findOne({ where: { name, org_id: null } });
-    if (sysGlobal) return res.status(400).json({ error: 'Cannot override globally reserved Node namespaces (e.g. admin/superadmin)' });
+    const sysGlobal = await Role.findOne({ where: { name, org_id: null, is_deleted: false } });
+    if (sysGlobal && name === 'superadmin') return res.status(400).json({ error: 'Cannot override globally reserved Node namespace: superadmin' });
 
-    const newRole = await Role.create({ name, org_id: targetOrg });
+    const newRole = await Role.create({ 
+      name, 
+      org_id: targetOrg,
+      created_by: req.userId,
+      updated_by: req.userId
+    });
 
     if (permissions && Array.isArray(permissions)) {
       const dbPerms = await Permission.findAll({ where: { name: { [Op.in]: permissions } } });
@@ -79,11 +122,21 @@ export const createRole = async (req: any, res: any) => {
 export const updateRole = async (req: any, res: any) => {
   const { name, permissions } = req.body;
   try {
-    const role = await Role.findByPk(req.params.id);
-    if (!role) return res.status(404).json({ error: 'Role abstraction absent from database' });
-    if (role.org_id === null) return res.status(403).json({ error: 'System block: Cannot structurally modify global master roles directly.' });
+    const role = await Role.findOne({ where: { id: req.params.id, is_deleted: false } });
+    if (!role) return res.status(404).json({ error: 'Role abstraction absent from database or deleted' });
+    
+    // Protect superadmin from modification
+    if (role.name === 'superadmin') {
+      return res.status(403).json({ error: 'System block: Superadmin role is immutable.' });
+    }
+
+    // Allow superadmin to modify global roles (admin/user)
+    if (role.org_id === null && req.role !== 'superadmin') {
+      return res.status(403).json({ error: 'System block: Cannot structurally modify global master roles directly.' });
+    }
 
     if (name) role.name = name;
+    role.updated_by = req.userId;
     await role.save();
 
     if (permissions && Array.isArray(permissions)) {
@@ -96,12 +149,21 @@ export const updateRole = async (req: any, res: any) => {
 
 export const deleteRole = async (req: any, res: any) => {
   try {
-    const role = await Role.findByPk(req.params.id);
-    if (!role) return res.status(404).json({ error: 'Role extraction absent.' });
-    if (role.org_id === null) return res.status(403).json({ error: 'Cannot physically destroy global architecture roots.' });
+    const role = await Role.findOne({ where: { id: req.params.id, is_deleted: false } });
+    if (!role) return res.status(404).json({ error: 'Role extraction absent or deleted.' });
 
-    await role.destroy();
-    res.json({ message: 'Role limits shredded completely from DB.' });
+    // Protect superadmin from deletion
+    if (role.name === 'superadmin') {
+      return res.status(403).json({ error: 'System block: Superadmin role cannot be deleted.' });
+    }
+
+    // Allow superadmin to delete global roles (admin/user)
+    if (role.org_id === null && req.role !== 'superadmin') {
+      return res.status(403).json({ error: 'Cannot physically destroy global architecture roots.' });
+    }
+
+    await role.update({ is_deleted: true, updated_by: req.userId });
+    res.json({ message: 'Role limits soft-deleted safely from DB.' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
 

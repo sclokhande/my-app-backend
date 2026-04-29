@@ -33,7 +33,7 @@ import { verifyToken, verifyPermission } from '../middleware/auth';
  *       201:
  *         description: Invitation created and link generated
  */
-router.post('/invitations', verifyToken, verifyPermission('create_user'), inviteController.createInvitation);
+router.post('/invitations', verifyToken, verifyPermission(['create_user', 'create_org_user']), inviteController.createInvitation);
 
 /**
  * @openapi

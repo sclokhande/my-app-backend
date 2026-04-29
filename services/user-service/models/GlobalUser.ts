@@ -18,12 +18,34 @@ const GlobalUser = sequelize.define('GlobalUser', {
       model: Organization,
       key: 'id'
     }
+  },
+  created_by: { type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 2
+  },
+  updated_by: { type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 2
+  },
+    login_attempts: {
+    type: DataTypes.INTEGER,
+    allowNull: false,
+    defaultValue: 0
+  },
+  lock_until: {
+    type: DataTypes.DATE,
+    allowNull: true
+  },
+  is_deleted: {
+    type: DataTypes.BOOLEAN,
+    allowNull: false,
+    defaultValue: false
   }
 }, {
   tableName: 'global_users',
   timestamps: true,
-  createdAt: 'created_at',
-  updatedAt: false
+  createdAt: 'created_on',
+  updatedAt: 'update_on'
 });
 
 module.exports = GlobalUser;
