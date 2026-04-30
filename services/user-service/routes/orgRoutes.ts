@@ -22,7 +22,7 @@ import { verifyToken, verifyPermission } from '../middleware/auth';
  *       200:
  *         description: List of organizations retrieved
  */
-router.get('/', verifyToken, verifyPermission('view_orgs'), orgController.getOrgs);
+router.get('/', verifyToken, verifyPermission(['view_orgs', 'view_own_org']), orgController.getOrgs);
 
 /**
  * @openapi
@@ -78,7 +78,7 @@ router.post('/', verifyToken, verifyPermission('create_orgs'), orgController.cre
  *       200:
  *         description: Metadata updated
  */
-router.put('/:id', verifyToken, verifyPermission('update_org'), orgController.updateOrg);
+router.put('/:id', verifyToken, verifyPermission(['update_org', 'update_own_org']), orgController.updateOrg);
 
 /**
  * @openapi

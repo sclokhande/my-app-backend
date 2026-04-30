@@ -24,6 +24,21 @@ const Organization = sequelize.define('Organization', {
     type: DataTypes.TEXT,
     allowNull: true,
   },
+  primary_color: {
+    type: DataTypes.STRING,
+    allowNull: true,
+    defaultValue: '#4f46e5'
+  },
+  secondary_color: {
+    type: DataTypes.STRING,
+    allowNull: true,
+    defaultValue: '#818cf8'
+  },
+  primary_hover: {
+    type: DataTypes.STRING,
+    allowNull: true,
+    defaultValue: '#4338ca'
+  },
   created_by: { type: DataTypes.INTEGER,
     allowNull: false,
     defaultValue: 2

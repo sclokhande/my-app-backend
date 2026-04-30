@@ -3,7 +3,11 @@ import { getTenantInstance } from '../config/tenantManager';
 import crypto from 'crypto';
 
 export const getOrgs = async (req: any, res: any) => {
-  const orgs = await Organization.findAll({ where: { is_deleted: false } }); 
+  const whereClause: any = { is_deleted: false };
+  if (!req.permissions?.includes('view_orgs') && req.permissions?.includes('view_own_org')) {
+    whereClause.id = req.org_id;
+  }
+  const orgs = await Organization.findAll({ where: whereClause }); 
   const { GlobalUser } = require('../models');
   const allMasterUsers = await GlobalUser.findAll({ attributes: ['id', 'username'] });
   const userMap = allMasterUsers.reduce((acc: any, u: any) => {
@@ -33,6 +37,9 @@ export const createOrg = async (req: any, res: any) => {
       email, 
       phone, 
       address,
+      primary_color: req.body.primary_color || '#4f46e5',
+      primary_hover: req.body.primary_hover || '#4338ca',
+      secondary_color: req.body.secondary_color || '#818cf8',
       created_by: req.userId,
       updated_by: req.userId
     });
@@ -46,9 +53,18 @@ export const createOrg = async (req: any, res: any) => {
 };
 
 export const updateOrg = async (req: any, res: any) => {
-  const { name, email, phone, address } = req.body;
+  const { name, email, phone, address, tenant_db_name, primary_color, primary_hover, secondary_color } = req.body;
   try {
-    await Organization.update({ name, email, phone, address, updated_by: req.userId }, { where: { id: req.params.id } });
+    if (!req.permissions?.includes('update_org') && req.permissions?.includes('update_own_org')) {
+      if (parseInt(req.params.id) !== parseInt(req.org_id)) {
+        return res.status(403).json({ error: 'Permission denied: Cannot update other organizations.' });
+      }
+    }
+
+    await Organization.update(
+      { name, email, phone, address, tenant_db_name, primary_color, primary_hover, secondary_color, updated_by: req.userId }, 
+      { where: { id: req.params.id } }
+    );
     res.json({ message: 'Global Organization details synced' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };

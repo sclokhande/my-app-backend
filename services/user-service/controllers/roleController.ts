@@ -49,20 +49,28 @@ export const createPermission = async (req: any, res: any) => {
 
 export const getRoles = async (req: any, res: any) => {
   let targetOrg = req.org_id;
-  if (req.role === 'superadmin' && req.query.org_id) targetOrg = req.query.org_id;
+  const globalPerms = ['view_role', 'create_role', 'update_role', 'delete_role', 'view_orgs', 'create_orgs', 'update_org', 'delete_orgs'];
+  const hasGlobal = req.permissions && globalPerms.some((p: string) => req.permissions.includes(p));
+
+  if ((req.role === 'superadmin' || hasGlobal) && req.query.org_id !== undefined) {
+    targetOrg = req.query.org_id;
+  }
 
   try {
     const whereClause: any = {
       is_deleted: false,
-      [Op.or]: [
-        { org_id: null }, // Global standard roles
-        { org_id: targetOrg } // Custom organization scopes
-      ]
     };
 
+    if (parseInt(targetOrg) !== 0) {
+      whereClause[Op.or] = [
+        { org_id: null }, // Global standard roles
+        { org_id: targetOrg } // Custom organization scopes
+      ];
+    }
+
     // Strictly hide the superadmin role from non-superadmins
-    // We also hide it if a superadmin is specifically configuring a separate tenant organization (targetOrg != 1) to prevent accidental assignment
-    if (req.role !== 'superadmin' || parseInt(targetOrg) !== 1) {
+    // We also hide it if configuring a separate tenant organization (targetOrg != 1 and targetOrg != 0)
+    if ((req.role !== 'superadmin' && parseInt(req.org_id) !== 1) || (parseInt(targetOrg) !== 1 && parseInt(targetOrg) !== 0)) {
       whereClause.name = { [Op.ne]: 'superadmin' };
     }
 
