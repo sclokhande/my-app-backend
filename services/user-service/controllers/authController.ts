@@ -131,3 +131,32 @@ export const verifyResetToken = async (req: any, res: any) => {
     res.json({ message: 'Token Validated Securely' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
+
+export const refreshToken = async (req: any, res: any) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'No token provided' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded: any = jwt.verify(token, JWT_SECRET);
+    
+    // Issue a new token with same payload but new expiry
+    const newToken = jwt.sign(
+      { 
+        userId: decoded.userId, 
+        username: decoded.username, 
+        role: decoded.role, 
+        org_id: decoded.org_id, 
+        org_name: decoded.org_name, 
+        permissions: decoded.permissions 
+      },
+      JWT_SECRET, { expiresIn: '1h' }
+    );
+
+    res.json({ token: newToken });
+  } catch (err: any) {
+    res.status(401).json({ error: 'Invalid or expired token' });
+  }
+};

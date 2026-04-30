@@ -35,5 +35,6 @@ router.post('/login', authController.login);
 router.post('/forgot-password', authController.forgotPassword);
 router.post('/reset-password', authController.resetPassword);
 router.get('/reset-password/:token', authController.verifyResetToken);
+router.get('/refresh-token', authController.refreshToken);
 
 export default router;

@@ -16,6 +16,7 @@ import orgRoutes from './routes/orgRoutes';
 import authRoutes from './routes/authRoutes';
 import inviteRoutes from './routes/inviteRoutes';
 import roleRoutes from './routes/roleRoutes';
+import auditRoutes from './routes/auditRoutes';
 
 // Swagger Native Documentation
 import swaggerUi from 'swagger-ui-express';
@@ -25,6 +26,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import hpp from 'hpp';
 import { sanitizeInput } from './middleware/securityMiddleware';
+import { auditLogger } from './middleware/auditLogger';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -50,6 +52,8 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(auditLogger);
+
 // Structural Health
 app.get('/health', (req, res) => res.json({ status: 'OK', state: 'Database-per-Tenant Array Online' }));
 
@@ -59,6 +63,7 @@ app.use('/users', userRoutes);
 app.use('/users', inviteRoutes);
 app.use('/orgs', orgRoutes);
 app.use('/roles', roleRoutes);
+app.use('/audit', auditRoutes);
 
 // Physical Documentation Pipeline
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
@@ -83,7 +88,8 @@ const initDb = async () => {
         'create_org_user', 'create_user', 'update_org_user', 'update_user', 'delete_org_user', 'delete_user', 'view_org_user', 'view_user',
         'create_role', 'update_role', 'delete_role', 'view_role',
         'create_permission', 'update_permission', 'view_permission',
-        'create_orgs', 'update_org', 'delete_orgs', 'view_orgs'
+        'create_orgs', 'update_org', 'delete_orgs', 'view_orgs',
+        'view_audit_logs'
       ];
       const dbPerms = await Promise.all(permsList.map(name => Permission.create({ name })));
 
@@ -106,6 +112,17 @@ const initDb = async () => {
 
       await GlobalUser.create({ username: 'superadmin', org_id: org.id });
       console.log('Massive DB-Per-Tenant architecture fully instantiated globally. Superadmin ready.');
+    }
+
+    // Ensure view_audit_logs is assigned to superadmin if it exists
+    const auditPerm = await Permission.findOne({ where: { name: 'view_audit_logs' } });
+    const sadminRole = await Role.findOne({ where: { name: 'superadmin' } });
+    if (auditPerm && sadminRole) {
+      const hasPerm = await sadminRole.hasPermission(auditPerm);
+      if (!hasPerm) {
+        await sadminRole.addPermission(auditPerm);
+        console.log('Permission view_audit_logs assigned to superadmin role manually.');
+      }
     }
   } catch (err) {
     console.error('Core Architecture Failure:', err);

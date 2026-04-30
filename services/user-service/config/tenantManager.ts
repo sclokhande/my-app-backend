@@ -3,6 +3,7 @@ import { Client } from 'pg';
 const defineUser = require('../models/tenant/User');
 const defineInvitation = require('../models/tenant/Invitation');
 const definePasswordReset = require('../models/tenant/PasswordReset');
+const defineAuditLog = require('../models/tenant/AuditLog');
 
 const dbCache: any = {};
 
@@ -40,7 +41,8 @@ export const getTenantInstance = async (dbName: string) => {
   const models = {
     User: defineUser(sequelize),
     Invitation: defineInvitation(sequelize),
-    PasswordReset: definePasswordReset(sequelize)
+    PasswordReset: definePasswordReset(sequelize),
+    AuditLog: defineAuditLog(sequelize)
   };
 
   models.PasswordReset.belongsTo(models.User, { foreignKey: 'user_id', onDelete: 'CASCADE' });
