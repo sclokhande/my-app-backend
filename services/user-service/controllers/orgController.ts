@@ -2,12 +2,25 @@ const { Organization } = require('../models');
 import { getTenantInstance } from '../config/tenantManager';
 import crypto from 'crypto';
 
+import { applyQuery } from '../utils/queryHelper';
+
 export const getOrgs = async (req: any, res: any) => {
-  const whereClause: any = { is_deleted: false };
+  const payload = { ...req.query, ...req.body };
+  const baseWhere: any = { is_deleted: false };
+
   if (!req.permissions?.includes('view_orgs') && req.permissions?.includes('view_own_org')) {
-    whereClause.id = req.org_id;
+    baseWhere.id = req.org_id;
   }
-  const orgs = await Organization.findAll({ where: whereClause }); 
+
+  const { where, limit, offset, order } = applyQuery(Organization, payload, baseWhere);
+
+  const { rows: orgs, count } = await Organization.findAndCountAll({ 
+    where,
+    limit,
+    offset,
+    order
+  }); 
+
   const { GlobalUser } = require('../models');
   const allMasterUsers = await GlobalUser.findAll({ attributes: ['id', 'username'] });
   const userMap = allMasterUsers.reduce((acc: any, u: any) => {
@@ -24,7 +37,12 @@ export const getOrgs = async (req: any, res: any) => {
     };
   });
 
-  res.json(formatted);
+  res.json({
+    data: formatted,
+    total: count,
+    page: Number(payload.page) || 1,
+    limit: Number(payload.limit) || 10
+  });
 };
 
 export const createOrg = async (req: any, res: any) => {
@@ -40,8 +58,8 @@ export const createOrg = async (req: any, res: any) => {
       primary_color: req.body.primary_color || '#4f46e5',
       primary_hover: req.body.primary_hover || '#4338ca',
       secondary_color: req.body.secondary_color || '#818cf8',
-      created_by: req.userId,
-      updated_by: req.userId
+      created_by: req.globalUserId,
+      updated_by: req.globalUserId
     });
     // This command elegantly pre-spins the massive isolated Postgres Database instantly
     await getTenantInstance(tenantDbHash);
@@ -62,7 +80,7 @@ export const updateOrg = async (req: any, res: any) => {
     }
 
     await Organization.update(
-      { name, email, phone, address, tenant_db_name, primary_color, primary_hover, secondary_color, updated_by: req.userId }, 
+      { name, email, phone, address, tenant_db_name, primary_color, primary_hover, secondary_color, updated_by: req.globalUserId }, 
       { where: { id: req.params.id } }
     );
     res.json({ message: 'Global Organization details synced' });
@@ -75,7 +93,7 @@ export const deleteOrg = async (req: any, res: any) => {
     const org = await Organization.findOne({ where: { id: req.params.id, is_deleted: false } });
     if (!org) return res.status(404).json({ error: 'Org mapping absent or deleted' });
     // Perform soft delete
-    await org.update({ is_deleted: true, updated_by: req.userId });
+    await org.update({ is_deleted: true, updated_by: req.globalUserId });
     res.json({ message: 'Organization soft-deleted successfully' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };

@@ -1,12 +1,12 @@
-const { Op } = require('sequelize');
+import { Op } from 'sequelize';
 const { Role, Permission } = require('../models');
 
 export const getPermissions = async (req: any, res: any) => {
   try {
     const whereClause: any = { is_deleted: false };
-    // Hide master organization-level permissions from standard tenant admins
+    // Hide master organization-level and global permissions from standard tenant admins dynamically
     if (req.role !== 'superadmin') {
-      whereClause.name = { [Op.notIn]: ['create_orgs', 'update_org', 'delete_orgs', 'view_orgs'] };
+      whereClause.is_global = false;
     }
     
     const list = await Permission.findAll({ where: whereClause });
@@ -40,29 +40,35 @@ export const createPermission = async (req: any, res: any) => {
     
     const newPerm = await Permission.create({ 
       name,
-      created_by: req.userId,
-      updated_by: req.userId
+      created_by: req.globalUserId,
+      updated_by: req.globalUserId
     });
     res.status(201).json({ message: 'Global abstract permission generated securely.', permission: newPerm });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
 
-export const getRoles = async (req: any, res: any) => {
-  let targetOrg = req.org_id;
-  const globalPerms = ['view_role', 'create_role', 'update_role', 'delete_role', 'view_orgs', 'create_orgs', 'update_org', 'delete_orgs'];
-  const hasGlobal = req.permissions && globalPerms.some((p: string) => req.permissions.includes(p));
+import { applyQuery } from '../utils/queryHelper';
 
-  if ((req.role === 'superadmin' || hasGlobal) && req.query.org_id !== undefined) {
-    targetOrg = req.query.org_id;
-  }
+export const getRoles = async (req: any, res: any) => {
+  const payload = { ...req.query, ...req.body };
+  let targetOrg = req.org_id;
 
   try {
-    const whereClause: any = {
+    // Fetch global permissions from DB dynamically instead of static array
+    const dbGlobalPerms = await Permission.findAll({ where: { is_global: true, is_deleted: false } });
+    const globalPermNames = dbGlobalPerms.map((p: any) => p.name);
+    
+    const hasGlobal = req.permissions && globalPermNames.some((p: string) => req.permissions.includes(p));
+
+    if ((req.role === 'superadmin' || hasGlobal) && payload.org_id !== undefined) {
+      targetOrg = payload.org_id;
+    }
+    const baseWhere: any = {
       is_deleted: false,
     };
 
     if (parseInt(targetOrg) !== 0) {
-      whereClause[Op.or] = [
+      baseWhere[Op.or] = [
         { org_id: null }, // Global standard roles
         { org_id: targetOrg } // Custom organization scopes
       ];
@@ -71,14 +77,24 @@ export const getRoles = async (req: any, res: any) => {
     // Strictly hide the superadmin role from non-superadmins
     // We also hide it if configuring a separate tenant organization (targetOrg != 1 and targetOrg != 0)
     if ((req.role !== 'superadmin' && parseInt(req.org_id) !== 1) || (parseInt(targetOrg) !== 1 && parseInt(targetOrg) !== 0)) {
-      whereClause.name = { [Op.ne]: 'superadmin' };
+      baseWhere.name = { [Op.ne]: 'superadmin' };
     }
 
-    const roles = await Role.findAll({
-      where: whereClause,
-      include: [Permission]
+    const { where, limit, offset, order } = applyQuery(Role, payload, baseWhere);
+
+    const { Organization, GlobalUser } = require('../models');
+    const { rows: roles, count } = await Role.findAndCountAll({
+      where,
+      limit,
+      offset,
+      order,
+      distinct: true,
+      include: [
+        { model: Permission },
+        { model: Organization, attributes: ['name'] }
+      ]
     });
-    const { GlobalUser } = require('../models');
+
     const allMasterUsers = await GlobalUser.findAll({ attributes: ['id', 'username'] });
     const userMap = allMasterUsers.reduce((acc: any, u: any) => {
       acc[u.id] = u.username;
@@ -89,13 +105,21 @@ export const getRoles = async (req: any, res: any) => {
       const roleJson = r.toJSON();
       return {
         ...roleJson,
+        org_name: roleJson.Organization ? roleJson.Organization.name : 'Global',
         created_by_name: userMap[roleJson.created_by] || 'System',
         updated_by_name: userMap[roleJson.updated_by] || 'System'
       };
     });
 
-    res.json(formatted);
-  } catch (err: any) { res.status(500).json({ error: err.message }); }
+    res.json({
+      data: formatted,
+      total: count,
+      page: Number(payload.page) || 1,
+      limit: Number(payload.limit) || 10
+    });
+  } catch (err: any) { 
+    res.status(500).json({ error: err.message }); 
+  }
 };
 
 export const createRole = async (req: any, res: any) => {
@@ -115,8 +139,8 @@ export const createRole = async (req: any, res: any) => {
     const newRole = await Role.create({ 
       name, 
       org_id: targetOrg,
-      created_by: req.userId,
-      updated_by: req.userId
+      created_by: req.globalUserId,
+      updated_by: req.globalUserId
     });
 
     if (permissions && Array.isArray(permissions)) {
@@ -144,7 +168,7 @@ export const updateRole = async (req: any, res: any) => {
     }
 
     if (name) role.name = name;
-    role.updated_by = req.userId;
+    role.updated_by = req.globalUserId;
     await role.save();
 
     if (permissions && Array.isArray(permissions)) {
@@ -170,7 +194,7 @@ export const deleteRole = async (req: any, res: any) => {
       return res.status(403).json({ error: 'Cannot physically destroy global architecture roots.' });
     }
 
-    await role.update({ is_deleted: true, updated_by: req.userId });
+    await role.update({ is_deleted: true, updated_by: req.globalUserId });
     res.json({ message: 'Role limits soft-deleted safely from DB.' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };

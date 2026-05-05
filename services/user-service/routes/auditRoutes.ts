@@ -30,5 +30,6 @@ import { verifyToken, verifyPermission } from '../middleware/auth';
  *         description: Audit logs retrieved
  */
 router.get('/', verifyToken, verifyPermission(['view_audit_logs']), auditController.getAuditLogs);
+router.post('/list', verifyToken, verifyPermission(['view_audit_logs']), auditController.getAuditLogs);
 
 export default router;

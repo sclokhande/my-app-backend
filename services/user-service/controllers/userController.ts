@@ -3,53 +3,84 @@ import bcrypt from 'bcryptjs';
 const { Organization, GlobalUser } = require('../models');
 import { getTenantInstance } from '../config/tenantManager';
 
+import { applyQuery } from '../utils/queryHelper';
+
 export const getMe = (req: any, res: any) => {
   res.json({ status: 'Authenticated', username: req.username, role: req.role });
 };
 
 export const getUsers = async (req: any, res: any) => {
   try {
-    const queryOptions: any = { 
-      attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status'],
-      where: { is_deleted: false }
-    };
+    const payload = { ...req.query, ...req.body };
+    const baseWhere: any = { is_deleted: false };
+
     // Allow users in the Default Organization (ID 1) or those with the superadmin role to see everything
     if (req.role !== 'superadmin' && req.resolvedOrgId !== 1) {
-      queryOptions.where.role = { [Op.ne]: 'superadmin' };
+      baseWhere.role = { [Op.ne]: 'superadmin' };
     }
-    const users = await req.tenant.User.findAll(queryOptions);
+
+    const { where, limit, offset, order } = applyQuery(req.tenant.User, payload, baseWhere);
+
+    const { rows: users, count } = await req.tenant.User.findAndCountAll({
+      attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status'],
+      where,
+      limit,
+      offset,
+      order
+    });
     
     const allUsersInTenant = await req.tenant.User.findAll({ attributes: ['id', 'username'] });
     const userMap = allUsersInTenant.reduce((acc: any, u: any) => {
       acc[u.id] = u.username;
       return acc;
     }, {});
+
     const formatted = users.map((u: any) => {
       const userJson = u.toJSON();
       return { 
         ...userJson, 
-        org_name: req.org_name || 'Organization DB', 
+        org_name: req.resolvedOrgName || 'Organization DB', 
         org_id: req.resolvedOrgId || req.org_id,
         created_by_name: userMap[userJson.created_by] || 'System',
         updated_by_name: userMap[userJson.updated_by] || 'System'
       };
     });
-    res.json(formatted);
-  } catch (err: any) { res.status(500).json({ error: err.message }); }
+
+    res.json({
+      data: formatted,
+      total: count,
+      page: Number(payload.page) || 1,
+      limit: Number(payload.limit) || 10
+    });
+  } catch (err: any) { 
+    res.status(500).json({ error: err.message }); 
+  }
 };
 
 // Global Pipeline for Superadmins rendering aggregate views across ALL DBs natively!
 export const getAllUsersGlobal = async (req: any, res: any) => {
   try {
+    const payload = { ...req.query, ...req.body };
     const orgs = await Organization.findAll({ where: { is_deleted: false } });
     let aggregatedUsers: any[] = [];
+    let totalCount = 0;
+
+    // We use a dummy model just to get the where/limit/offset from applyQuery
+    // but we'll apply them per-tenant.
+    // However, global pagination is tricky because we aggregate from multiple DBs.
+    // For now, we'll fetch all matching from all DBs and then paginate in memory.
+    const baseWhere = { is_deleted: false };
     
-    // Asynchronous resolution across the isolated DB cluster map
+    // We fetch from a representative model (e.g., the first tenant or req.tenant if exists)
+    // to get the correct 'where' clause.
+    const tempTenant = await getTenantInstance(orgs[0].tenant_db_name);
+    const { where } = applyQuery(tempTenant.User, payload, baseWhere);
+
     await Promise.all(orgs.map(async (org: any) => {
-       const tenant = await getTenantInstance(org.tenant_db_name);
+        const tenant = await getTenantInstance(org.tenant_db_name);
         const users = await tenant.User.findAll({ 
           attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status', 'created_by', 'updated_by', 'created_on', 'update_on'],
-          where: { is_deleted: false }
+          where
         });
 
         const allUsersInTenant = await tenant.User.findAll({ attributes: ['id', 'username'] });
@@ -70,11 +101,23 @@ export const getAllUsersGlobal = async (req: any, res: any) => {
         });
         aggregatedUsers = aggregatedUsers.concat(formatted);
     }));
+
+    // In-memory sorting and pagination for global view
+    aggregatedUsers.sort((a, b) => new Date(b.created_on || 0).getTime() - new Date(a.created_on || 0).getTime());
     
-    res.json(aggregatedUsers);
+    const page = Number(payload.page) || 1;
+    const limit = Number(payload.limit) || 10;
+    const offset = (page - 1) * limit;
+    
+    res.json({
+      data: aggregatedUsers.slice(offset, offset + limit),
+      total: aggregatedUsers.length,
+      page,
+      limit
+    });
   } catch (err: any) {
-    console.error('Registration Failure:', err);
-    res.status(500).json({ error: 'System integrity failure during registration: ' + err.message });
+    console.error('Global Fetch Failure:', err);
+    res.status(500).json({ error: 'System integrity failure during global fetch: ' + err.message });
   }
 };
 
@@ -130,7 +173,7 @@ export const updateUserStatus = async (req: any, res: any) => {
     if (!user) return res.status(404).json({ error: 'User isolated outside DB context' });
     if (user.role === 'superadmin') return res.status(403).json({ error: 'Cannot update superadmin' });
     user.status = status;
-    user.updated_by = req.userId;
+    user.updated_by = req.globalUserId;
     await user.save();
     res.json({ message: 'User status updated across DB successfully' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
@@ -149,7 +192,7 @@ export const updateUser = async (req: any, res: any) => {
       return res.status(403).json({ error: 'Cannot update your own role.' });
     }
     
-    await user.update({ name, email, phone, role, updated_by: req.userId });
+    await user.update({ name, email, phone, role, updated_by: req.globalUserId });
     res.json({ message: 'User details updated dynamically' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
@@ -160,8 +203,8 @@ export const deleteUser = async (req: any, res: any) => {
     if (!user) return res.status(404).json({ error: 'User missing from Tenant DB' });
     if (user.role === 'superadmin') return res.status(403).json({ error: 'Cannot delete superadmin' });
     
-    await GlobalUser.update({ is_deleted: true, updated_by: req.userId }, { where: { username: user.username } });
-    await user.update({ is_deleted: true, updated_by: req.userId });
+    await GlobalUser.update({ is_deleted: true, updated_by: req.globalUserId }, { where: { username: user.username } });
+    await user.update({ is_deleted: true, updated_by: req.globalUserId });
     
     res.json({ message: 'User soft-deleted successfully' });
   } catch (err: any) { res.status(500).json({ error: err.message }); }

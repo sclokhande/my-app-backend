@@ -18,8 +18,8 @@ export const createInvitation = async (req: any, res: any) => {
       token, 
       email, 
       role: role || 'user',
-      created_by: req.userId,
-      updated_by: req.userId
+      created_by: req.globalUserId,
+      updated_by: req.globalUserId
     });
     res.status(201).json({ token, link: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/signup?token=${token}` });
   } catch (err: any) {

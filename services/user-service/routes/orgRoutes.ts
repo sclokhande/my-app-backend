@@ -23,6 +23,7 @@ import { verifyToken, verifyPermission } from '../middleware/auth';
  *         description: List of organizations retrieved
  */
 router.get('/', verifyToken, verifyPermission(['view_orgs', 'view_own_org']), orgController.getOrgs);
+router.post('/list', verifyToken, verifyPermission(['view_orgs', 'view_own_org']), orgController.getOrgs);
 
 /**
  * @openapi

@@ -44,8 +44,16 @@ export const login = async (req: any, res: any) => {
       const rolePermissions = userRoleObj ? userRoleObj.Permissions.map((p: any) => p.name) : [];
 
       const token = jwt.sign(
-        { userId: user.id, username: user.username, role: user.role, org_id: org.id, org_name: org.name, permissions: rolePermissions },
-        JWT_SECRET, { expiresIn: '1h' } // Reduced to 1 hour for security
+        { 
+          userId: user.id, 
+          globalUserId: globalRoute.id,
+          username: user.username, 
+          role: user.role, 
+          org_id: org.id, 
+          org_name: org.name, 
+          permissions: rolePermissions 
+        },
+        JWT_SECRET, { expiresIn: '1h' }
       );
       res.status(200).json({ 
         message: 'Dynamic isolation successful!', 
@@ -53,7 +61,10 @@ export const login = async (req: any, res: any) => {
         orgId: org.id,
         username: user.username, 
         role: user.role, 
-        org_name: org.name, 
+        org_name: org.name,
+        primary_color: org.primary_color,
+        primary_hover: org.primary_hover,
+        secondary_color: org.secondary_color,
         permissions: rolePermissions, 
         token 
       });

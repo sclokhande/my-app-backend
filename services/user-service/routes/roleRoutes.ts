@@ -44,7 +44,9 @@ router.post('/permissions', verifyToken, verifyPermission(['create_permission'])
  *         description: Roles retrieved successfully
  */
 router.get('/', verifyToken, verifyPermission(['view_role', 'update_user', 'update_org_user', 'create_user', 'create_org_user']), roleController.getRoles);
+router.post('/list', verifyToken, verifyPermission(['view_role', 'update_user', 'update_org_user', 'create_user', 'create_org_user']), roleController.getRoles);
 router.get('/all', verifyToken, verifyPermission(['view_role']), roleController.getRoles); // Extra redundancy for UI aggregate views
+router.post('/all', verifyToken, verifyPermission(['view_role']), roleController.getRoles);
 router.post('/', verifyToken, verifyPermission(['create_role']), roleController.createRole);
 router.put('/:id', verifyToken, verifyPermission(['update_role']), roleController.updateRole);
 router.delete('/:id', verifyToken, verifyPermission(['delete_role']), roleController.deleteRole);

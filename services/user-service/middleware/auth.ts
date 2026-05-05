@@ -9,6 +9,7 @@ const verifyToken = (req, res, next) => {
   jwt.verify(bearerToken, JWT_SECRET, (err, decoded) => {
     if (err) return res.status(401).json({ error: 'Unauthorized!' });
     req.userId = decoded.userId;
+    req.globalUserId = decoded.globalUserId;
     req.username = decoded.username;
     req.role = decoded.role;
     req.org_id = decoded.org_id;

@@ -11,6 +11,9 @@ GlobalUser.belongsTo(Organization, { foreignKey: 'org_id' });
 Organization.hasMany(GlobalUser, { foreignKey: 'org_id' });
 
 // RBAC Multi-mapping natively inside Postgres Master
+Role.belongsTo(Organization, { foreignKey: 'org_id' });
+Organization.hasMany(Role, { foreignKey: 'org_id' });
+
 Role.belongsToMany(Permission, { through: RolePermission, foreignKey: 'role_id' });
 Permission.belongsToMany(Role, { through: RolePermission, foreignKey: 'permission_id' });
 
