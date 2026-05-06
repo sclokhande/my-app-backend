@@ -3,6 +3,7 @@ const router = express.Router();
 import * as userController from '../controllers/userController';
 import { verifyToken, verifyPermission } from '../middleware/auth';
 import tenantResolver from '../middleware/tenantResolver';
+import { upload } from '../utils/upload';
 
 /**
  * @openapi
@@ -23,7 +24,21 @@ import tenantResolver from '../middleware/tenantResolver';
  *       200:
  *         description: Current user identity
  */
-router.get('/me', verifyToken, userController.getMe);
+router.get('/me', verifyToken, tenantResolver, userController.getMe);
+
+/**
+ * @openapi
+ * /users/profile:
+ *   put:
+ *     summary: Update current user profile
+ *     tags: [Users]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Profile updated
+ */
+router.put('/profile', verifyToken, tenantResolver, upload.single('avatar'), userController.updateProfile);
 
 /**
  * @openapi
@@ -143,7 +158,7 @@ router.put('/:id/status', verifyToken, verifyPermission('active_user'), tenantRe
  *       200:
  *         description: Profile updated
  */
-router.put('/:id', verifyToken, verifyPermission(['update_user', 'update_org_user']), tenantResolver, userController.updateUser);
+router.put('/:id', verifyToken, verifyPermission(['update_user', 'update_org_user']), upload.single('avatar'), tenantResolver, userController.updateUser);
 
 /**
  * @openapi

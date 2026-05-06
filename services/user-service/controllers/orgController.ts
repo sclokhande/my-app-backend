@@ -48,6 +48,8 @@ export const getOrgs = async (req: any, res: any) => {
 export const createOrg = async (req: any, res: any) => {
   const { name, email, phone, address } = req.body;
   const tenantDbHash = `db_tenant_${crypto.randomBytes(4).toString('hex')}`;
+  const logo_url = req.file ? `/uploads/logos/${req.file.filename}` : null;
+
   try {
     const org = await Organization.create({ 
       name, 
@@ -58,12 +60,13 @@ export const createOrg = async (req: any, res: any) => {
       primary_color: req.body.primary_color || '#4f46e5',
       primary_hover: req.body.primary_hover || '#4338ca',
       secondary_color: req.body.secondary_color || '#818cf8',
+      logo_url,
       created_by: req.globalUserId,
       updated_by: req.globalUserId
     });
     // This command elegantly pre-spins the massive isolated Postgres Database instantly
     await getTenantInstance(tenantDbHash);
-    res.status(201).json({ id: org.id, name: org.name });
+    res.status(201).json({ id: org.id, name: org.name, logo_url: org.logo_url });
   } catch (err: any) {
     if (err.name === 'SequelizeUniqueConstraintError') return res.status(400).json({ error: 'An organization with this name already exists in the matrix.' });
     res.status(500).json({ error: err.message });
@@ -72,6 +75,15 @@ export const createOrg = async (req: any, res: any) => {
 
 export const updateOrg = async (req: any, res: any) => {
   const { name, email, phone, address, tenant_db_name, primary_color, primary_hover, secondary_color } = req.body;
+  const updateData: any = { 
+    name, email, phone, address, tenant_db_name, primary_color, primary_hover, secondary_color, 
+    updated_by: req.globalUserId 
+  };
+
+  if (req.file) {
+    updateData.logo_url = `/uploads/logos/${req.file.filename}`;
+  }
+
   try {
     if (!req.permissions?.includes('update_org') && req.permissions?.includes('update_own_org')) {
       if (parseInt(req.params.id) !== parseInt(req.org_id)) {
@@ -80,10 +92,10 @@ export const updateOrg = async (req: any, res: any) => {
     }
 
     await Organization.update(
-      { name, email, phone, address, tenant_db_name, primary_color, primary_hover, secondary_color, updated_by: req.globalUserId }, 
+      updateData, 
       { where: { id: req.params.id } }
     );
-    res.json({ message: 'Global Organization details synced' });
+    res.json({ message: 'Global Organization details synced', logo_url: updateData.logo_url });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
 

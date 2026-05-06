@@ -31,6 +31,10 @@ module.exports = (sequelize) => {
       type: DataTypes.STRING,
       defaultValue: 'active'
     },
+    avatar_url: {
+      type: DataTypes.STRING,
+      allowNull: true
+    },
     created_by: { type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 2

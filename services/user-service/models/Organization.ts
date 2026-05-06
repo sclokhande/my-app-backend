@@ -39,6 +39,10 @@ const Organization = sequelize.define('Organization', {
     allowNull: true,
     defaultValue: '#4338ca'
   },
+  logo_url: {
+    type: DataTypes.STRING,
+    allowNull: true
+  },
   created_by: { type: DataTypes.INTEGER,
     allowNull: false,
     defaultValue: 2

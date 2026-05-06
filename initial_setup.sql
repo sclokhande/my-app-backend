@@ -15,6 +15,7 @@ CREATE TABLE organizations (
     primary_color VARCHAR(10) DEFAULT '#4f46e5',
     primary_hover VARCHAR(10) DEFAULT '#4338ca',
     secondary_color VARCHAR(10) DEFAULT '#818cf8',
+    logo_url VARCHAR(255),
     created_by INTEGER NOT NULL DEFAULT 2,
     updated_by INTEGER NOT NULL DEFAULT 2,
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE,

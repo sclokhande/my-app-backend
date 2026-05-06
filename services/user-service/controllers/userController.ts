@@ -5,8 +5,16 @@ import { getTenantInstance } from '../config/tenantManager';
 
 import { applyQuery } from '../utils/queryHelper';
 
-export const getMe = (req: any, res: any) => {
-  res.json({ status: 'Authenticated', username: req.username, role: req.role });
+export const getMe = async (req: any, res: any) => {
+  try {
+    const user = await req.tenant.User.findOne({ 
+      where: { id: req.userId, is_deleted: false },
+      attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status', 'avatar_url']
+    });
+    res.json(user);
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
 };
 
 export const getUsers = async (req: any, res: any) => {
@@ -22,7 +30,7 @@ export const getUsers = async (req: any, res: any) => {
     const { where, limit, offset, order } = applyQuery(req.tenant.User, payload, baseWhere);
 
     const { rows: users, count } = await req.tenant.User.findAndCountAll({
-      attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status'],
+      attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status', 'avatar_url'],
       where,
       limit,
       offset,
@@ -62,6 +70,16 @@ export const getAllUsersGlobal = async (req: any, res: any) => {
   try {
     const payload = { ...req.query, ...req.body };
     const orgs = await Organization.findAll({ where: { is_deleted: false } });
+    
+    if (!orgs || orgs.length === 0) {
+      return res.json({
+        data: [],
+        total: 0,
+        page: Number(payload.page) || 1,
+        limit: Number(payload.limit) || 10
+      });
+    }
+
     let aggregatedUsers: any[] = [];
     let totalCount = 0;
 
@@ -79,7 +97,7 @@ export const getAllUsersGlobal = async (req: any, res: any) => {
     await Promise.all(orgs.map(async (org: any) => {
         const tenant = await getTenantInstance(org.tenant_db_name);
         const users = await tenant.User.findAll({ 
-          attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status', 'created_by', 'updated_by', 'created_on', 'update_on'],
+          attributes: ['id', 'username', 'name', 'email', 'phone', 'role', 'status', 'avatar_url', 'created_by', 'updated_by', 'created_on', 'update_on'],
           where
         });
 
@@ -192,8 +210,32 @@ export const updateUser = async (req: any, res: any) => {
       return res.status(403).json({ error: 'Cannot update your own role.' });
     }
     
-    await user.update({ name, email, phone, role, updated_by: req.globalUserId });
-    res.json({ message: 'User details updated dynamically' });
+    const updateData: any = { name, email, phone, role, updated_by: req.globalUserId };
+    if (req.file) {
+      updateData.avatar_url = `/uploads/avatars/${req.file.filename}`;
+    }
+
+    await user.update(updateData);
+    res.json({ message: 'User details updated dynamically', avatar_url: user.avatar_url });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+};
+
+export const updateProfile = async (req: any, res: any) => {
+  const { name, email, phone } = req.body;
+  try {
+    const user = await req.tenant.User.findOne({ where: { id: req.userId, is_deleted: false } });
+    if (!user) return res.status(404).json({ error: 'User isolated' });
+
+    const updateData: any = { name, email, phone, updated_by: req.globalUserId };
+    if (req.file) {
+      updateData.avatar_url = `/uploads/avatars/${req.file.filename}`;
+    }
+
+    await user.update(updateData);
+    res.json({ 
+      message: 'Profile updated successfully',
+      avatar_url: user.avatar_url
+    });
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 };
 

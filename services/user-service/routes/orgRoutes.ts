@@ -2,6 +2,7 @@ import express from 'express';
 const router = express.Router();
 import * as orgController from '../controllers/orgController';
 import { verifyToken, verifyPermission } from '../middleware/auth';
+import { upload } from '../utils/upload';
 
 /**
  * @openapi
@@ -36,7 +37,7 @@ router.post('/list', verifyToken, verifyPermission(['view_orgs', 'view_own_org']
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             type: object
  *             required: [name]
@@ -45,11 +46,12 @@ router.post('/list', verifyToken, verifyPermission(['view_orgs', 'view_own_org']
  *               email: { type: string }
  *               phone: { type: string }
  *               address: { type: string }
+ *               logo: { type: string, format: binary }
  *     responses:
  *       201:
  *         description: Organization created and DB schema initialized
  */
-router.post('/', verifyToken, verifyPermission('create_orgs'), orgController.createOrg);
+router.post('/', verifyToken, verifyPermission('create_orgs'), upload.single('logo'), orgController.createOrg);
 
 /**
  * @openapi
@@ -67,7 +69,7 @@ router.post('/', verifyToken, verifyPermission('create_orgs'), orgController.cre
  *     requestBody:
  *       required: true
  *       content:
- *         application/json:
+ *         multipart/form-data:
  *           schema:
  *             type: object
  *             properties:
@@ -75,11 +77,12 @@ router.post('/', verifyToken, verifyPermission('create_orgs'), orgController.cre
  *               email: { type: string }
  *               phone: { type: string }
  *               address: { type: string }
+ *               logo: { type: string, format: binary }
  *     responses:
  *       200:
  *         description: Metadata updated
  */
-router.put('/:id', verifyToken, verifyPermission(['update_org', 'update_own_org']), orgController.updateOrg);
+router.put('/:id', verifyToken, verifyPermission(['update_org', 'update_own_org']), upload.single('logo'), orgController.updateOrg);
 
 /**
  * @openapi

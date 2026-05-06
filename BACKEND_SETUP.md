@@ -79,7 +79,15 @@ This command concurrently starts the Gateway and the User Service.
 - **Audit Logging**: All destructive actions are intercepted and logged for compliance.
 - **Rate Limiting**: Integrated `express-rate-limit` to prevent brute-force attacks.
 - **Security Headers**: Uses `helmet` and `hpp` for HTTP security.
+- **Service Mesh Security**: All internal communication is signed and verified via a Shared Secret HMAC protocol.
 - **Swagger Documentation**: Available at `/api-docs` (when configured).
+
+## 🔒 Internal Service Authentication (Service Mesh)
+
+To secure communication between microservices, we have implemented a signed-header protocol:
+1. **The Gateway** signs every request using a `INTERNAL_SERVICE_SECRET`.
+2. **Microservices** use the `serviceMeshAuth` middleware to verify the signature.
+3. This prevents unauthorized direct access to microservices, ensuring all traffic must pass through the Gateway's security filters.
 
 ## 🏗 Core Technical Patterns
 

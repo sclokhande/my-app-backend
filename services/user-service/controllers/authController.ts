@@ -65,6 +65,8 @@ export const login = async (req: any, res: any) => {
         primary_color: org.primary_color,
         primary_hover: org.primary_hover,
         secondary_color: org.secondary_color,
+        logo_url: org.logo_url,
+        avatar_url: user.avatar_url,
         permissions: rolePermissions, 
         token 
       });

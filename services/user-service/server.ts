@@ -5,6 +5,8 @@ import express from 'express';
 import cors from 'cors';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
+import path from 'path';
+import fs from 'fs';
 
 // Master Configurations
 const { sequelize: masterSeq, Organization, GlobalUser, Role, Permission } = require('./models');
@@ -27,6 +29,7 @@ import rateLimit from 'express-rate-limit';
 import hpp from 'hpp';
 import { sanitizeInput } from './middleware/securityMiddleware';
 import { auditLogger } from './middleware/auditLogger';
+import { serviceMeshAuth } from './middleware/serviceMesh';
 
 const app = express();
 const PORT = process.env.PORT || 5001;
@@ -53,6 +56,29 @@ app.use((req, res, next) => {
 });
 
 app.use(auditLogger);
+
+// Static File Hosting for Logos
+const uploadsDir = path.resolve(process.cwd(), 'uploads');
+if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir);
+const logosDir = path.join(uploadsDir, 'logos');
+if (!fs.existsSync(logosDir)) fs.mkdirSync(logosDir);
+const avatarsDir = path.join(uploadsDir, 'avatars');
+if (!fs.existsSync(avatarsDir)) fs.mkdirSync(avatarsDir);
+
+app.use('/', (req, res, next) => {
+  if (req.url.startsWith('/logos') || req.url.startsWith('/avatars')) {
+    console.log(`[STATIC] Matching request for: ${req.url}`);
+  }
+  next();
+}, express.static(uploadsDir, {
+  setHeaders: (res) => {
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  }
+}));
+
+// Service Mesh Security Layer
+// Only allow requests that are signed by the Gateway
+app.use(serviceMeshAuth);
 
 // Structural Health
 app.get('/health', (req, res) => res.json({ status: 'OK', state: 'Database-per-Tenant Array Online' }));
